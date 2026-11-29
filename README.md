@@ -1,30 +1,49 @@
-Salut Pascal,
+# Grokking reproduction (Power et al., 2022)
 
-Je te fais un point sur la reproduction du papier.
-(C'est un peu difficile de faire en message WhatsApp simple)
-J'ai enfin réussi à reproduire le phénomène ! mais j'ai beaucoup galéré au début, je voulais même d'abord laissé avant de tenir comptes de certains details et remarque et details comme celle de la section 3.3 deuxième paragraphe sur le weight decay.
+Reproduction of the key results of [Grokking: Generalization Beyond Overfitting on Small Algorithmic Datasets](https://arxiv.org/abs/2201.02177) (Power, Burda, Edwards, Babuschkin, Misra, 2022), done in June 2025 as part of my research work with Mila (remote).
 
-Ce que j'ai compris et confirmé par les experiences :
-![1750400162927](image/README/1750400162927.png)
- Image 1 : Avec weight_decay = 0 et Adam, exactement comme la Figure 1 du papier - le modèle reste en overfitting complet après 1M steps. Train 100%, Test 1.2%.
+Grokking is the moment a network that has already memorized its training set suddenly starts to generalize, long after training accuracy has saturated. The paper shows it on small algorithmic tasks such as modular division.
 
-![1750400285059](image/README/1750400285059.png)
-Image 2 : Avec weight_decay = 1.0 et AdamW - GROKKING ! La transition arrive au step 2950, test accuracy passe de 0 à 100% d'un coup.
+## Setup
 
-![1750400312261](image/README/1750400312261.png)
-Image 3 : Comparaison des optimiseurs sur différentes fractions de données. AdamW avec WD=1 écrase tous les autres.
+- Task: modular division `x / y mod 97`, every pair `(x, y)` with `y != 0`, split into train and validation sets
+- Model: a small MLP with one embedding per operand (the paper uses a 2-layer Transformer)
+- Optimizers compared: Adam, Adam with dropout, full-batch Adam, AdamW with weight decay 1.0, AdamW decaying towards the initialization
+- Framework: PyTorch
 
-Points importants que j'ai compris :
-- Le weight decay est absolument crucial, c'est comme s'il est impossible d'avoir le grokking
-- AdamW et Adam+weight_decay c'est pas pareil du tout (decoupled weight decay)
-- Le warmup_steps=10 dont ils parlent aide pour la stabilité au début mais c'est pas critique, j'ai essayé certains tests dans une autre machine et c'est nettement plus repide
-- Le MLP grokke aussi bien que le Transformer, tu avais raison !
+## Results
 
-Temps de calcul :
-J'ai lancé les entraînements mardi vers 4h... Ils tournent encore, donc j'ai pas toujours fini, c'est au niveau de de la section 3.1.1 (LEARNING TIME CURVES), au vu des derniers resultas ca va prendre encore meme deux 3 jours . La division modulaire avec 100k époques etait très long. J'ai dû faire certains tests sur l'addition qui grokke plus vite pour me rassurer que j'etais sur le bon chemin
+### Without weight decay, the model never generalizes
 
-Difficultés :
-Au début je comprenais pas pourquoi ça marchait pas, puis j'ai réalisé que le code reproduisait exactement la Figure 1 (avec WD=0 exprès), aussi la différence subtile entre Adam et AdamW m'a pris du temps à comprendre.
+![Adam, weight decay 0](image/README/1750400162927.png)
 
+Adam with `weight_decay = 0`, as in Figure 1 of the paper. Training accuracy reaches 100% after about 1,300 steps; validation accuracy stays at chance level up to one million steps (final 1.2%, best 1.5%).
 
-Je suis entrain d'attendre que les opperations soient terminées. 
+### With AdamW and weight decay 1.0, it groks
+
+![AdamW, weight decay 1.0](image/README/1750400285059.png)
+
+Same task with AdamW and `weight_decay = 1.0`. Validation accuracy jumps from about 1% to 100% between steps 2,000 and 3,300 and crosses 95% at step 2,950, shortly after training accuracy saturates.
+
+### Weight decay matters more than the optimizer
+
+![Optimizer comparison](image/README/1750400312261.png)
+
+Best validation accuracy as a function of the training fraction, as in Figure 2 (left) of the paper. AdamW with weight decay 1.0 generalizes from 30% of the data, Adam with dropout from about 50%. Plain Adam only reaches 83% with 85% of the data; full-batch Adam and AdamW towards initialization stay near chance level.
+
+## What I learned
+
+- Weight decay is the decisive ingredient: without it, the model stays in the memorization regime.
+- Decoupled weight decay (AdamW) and an L2 penalty added to Adam behave differently; the grokking runs above use AdamW.
+- A short warmup (10 steps in the paper) helps early stability but is not what triggers grokking.
+- A small MLP groks on this task just like the Transformer used in the paper.
+
+## Limitations
+
+- The learning-time curves of section 3.1.1 were still running when these results were written down and are not reported.
+- Each curve comes from a single seed.
+- The dropout setting of the "Adam + Dropout" run may have carried over to later runs of the comparison figure; the AdamW curve should be confirmed with a clean rerun.
+
+## Code
+
+The training code is being cleaned up before publication and will be added to this repository.
